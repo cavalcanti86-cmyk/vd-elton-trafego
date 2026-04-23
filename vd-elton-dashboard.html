@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VD Elton · Performance Dashboard · Abril 2026</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #0f1117;
+      --card:   #191c26;
+      --card2:  #1e2130;
+      --border: #272b3a;
+      --text:   #eef0f6;
+      --text2:  #8a90aa;
+      --text3:  #454a60;
+      --antes:  #818cf8;
+      --depois: #34d399;
+      --green:  #34d399;
+      --red:    #f87171;
+      --yellow: #fbbf24;
+      --r: 16px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 32px 56px;
+    }
+
+    /* ─── HEADER ─── */
+    .hdr {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; flex-wrap: wrap;
+      gap: 14px; margin-bottom: 28px;
+    }
+    .hdr h1 {
+      font-size: 1.55rem; font-weight: 800; letter-spacing: -.03em;
+      background: linear-gradient(120deg, #eef0f6 0%, var(--antes) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hdr p { font-size: 12px; color: var(--text3); margin-top: 5px; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; border-radius: 20px;
+      font-size: 11px; font-weight: 600; border: 1px solid;
+    }
+    .pa { background: rgba(129,140,248,.1); border-color: rgba(129,140,248,.3); color: var(--antes); }
+    .pd { background: rgba(52,211,153,.1);  border-color: rgba(52,211,153,.3);  color: var(--depois); }
+    .pdot { width: 7px; height: 7px; border-radius: 50%; }
+    .pa .pdot { background: var(--antes); }
+    .pd .pdot { background: var(--depois); }
+
+    /* ─── KPI STRIP ─── */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px; margin-bottom: 24px;
+    }
+    @media (max-width: 960px)  { .kpi-strip { grid-template-columns: repeat(3,1fr); } }
+    @media (max-width: 560px)  { .kpi-strip { grid-template-columns: repeat(2,1fr); } }
+
+    .kpi {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 16px 18px;
+      position: relative; overflow: hidden;
+      cursor: default;
+      transition: transform .18s, box-shadow .18s;
+    }
+    .kpi:hover { transform: translateY(-2px); box-shadow: 0 12px 36px rgba(0,0,0,.55); }
+    .kpi::before {
+      content: ''; position: absolute;
+      top: 0; left: 0; right: 0; height: 3px;
+      border-radius: var(--r) var(--r) 0 0;
+    }
+    .kpi.up::before   { background: linear-gradient(90deg, var(--green),  transparent); }
+    .kpi.dn::before   { background: linear-gradient(90deg, var(--red),    transparent); }
+    .kpi.yw::before   { background: linear-gradient(90deg, var(--yellow),  transparent); }
+
+    .kpi-lbl {
+      font-size: 9.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .08em;
+      color: var(--text3); margin-bottom: 12px;
+    }
+    .kpi-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; }
+    .kpi-col { display: flex; flex-direction: column; gap: 2px; }
+    .kpi-col.r { text-align: right; }
+    .kpi-plbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+    .kla { color: var(--antes); }
+    .kld { color: var(--depois); }
+    .kv  { font-size: 21px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+    .kva { color: rgba(129,140,248,.6); }
+    .kvd { color: var(--depois); }
+    .kdelta { display: flex; flex-direction: column; align-items: center; gap: 1px; padding-bottom: 1px; }
+    .karr   { font-size: 13px; line-height: 1; }
+    .kpct   { font-size: 10px; font-weight: 800; }
+    .dg .karr, .dg .kpct { color: var(--green); }
+    .dr .karr, .dr .kpct { color: var(--red); }
+    .dy .karr, .dy .kpct { color: var(--yellow); }
+    .kfoot {
+      font-size: 10px; color: var(--text3); line-height: 1.4;
+      margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border);
+    }
+
+    /* ─── SLIDER ─── */
+    .slider-wrap {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--r); overflow: hidden;
+    }
+
+    /* Slide header */
+    .slide-hdr {
+      display: flex; align-items: center;
+      justify-content: space-between; gap: 16px;
+      padding: 20px 26px 16px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .slide-hdr-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .slide-ttl  { font-size: 16px; font-weight: 700; color: var(--text); }
+    .slide-sub  { font-size: 11px; color: var(--text3); margin-top: 3px; }
+
+    .delta-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 13px; border-radius: 8px;
+      font-size: 14px; font-weight: 800;
+      border: 1px solid;
+      white-space: nowrap;
+    }
+    .db-up { background: rgba(52,211,153,.1); border-color: rgba(52,211,153,.3); color: var(--green); }
+    .db-dn { background: rgba(248,113,113,.1); border-color: rgba(248,113,113,.3); color: var(--red); }
+
+    .nav-group { display: flex; align-items: center; gap: 12px; }
+    .nav-btn {
+      width: 34px; height: 34px;
+      background: var(--card2); border: 1px solid var(--border);
+      border-radius: 9px; color: var(--text2);
+      font-size: 18px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all .15s;
+    }
+    .nav-btn:hover:not(:disabled) { background: rgba(129,140,248,.15); border-color: var(--antes); color: var(--antes); }
+    .nav-btn:disabled { opacity: .2; cursor: not-allowed; }
+    .nav-ctr { font-size: 12px; font-weight: 600; color: var(--text3); white-space: nowrap; }
+
+    /* Track */
+    .track-outer { overflow: hidden; }
+    .track {
+      display: flex;
+      transition: transform .38s cubic-bezier(.4,0,.2,1);
+    }
+    .slide {
+      min-width: 100%; flex-shrink: 0;
+      padding: 36px 60px 28px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .chart-wrap { width: 100%; max-width: 640px; height: 360px; }
+
+    /* Dots */
+    .dots {
+      display: flex; justify-content: center; gap: 7px;
+      padding: 16px 0 18px;
+      border-top: 1px solid var(--border);
+    }
+    .dot-btn {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--border); border: none; cursor: pointer;
+      transition: all .2s; padding: 0;
+    }
+    .dot-btn.on { background: var(--antes); width: 24px; border-radius: 4px; }
+
+    /* ─── NOTE ─── */
+    .note {
+      background: rgba(251,191,36,.04); border: 1px solid rgba(251,191,36,.15);
+      border-radius: 10px; padding: 11px 16px; margin-bottom: 22px;
+      font-size: 11px; color: #b8901a; line-height: 1.5;
+      display: flex; gap: 9px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="hdr">
+  <div>
+    <h1>VD Elton · Tráfego Pago</h1>
+    <p>FBAds · 10.124 fichas · Exportado 23/04/2026</p>
+  </div>
+  <div class="pills">
+    <span class="pill pa"><span class="pdot"></span>01–19/04 · 19 dias · linha base</span>
+    <span class="pill pd"><span class="pdot"></span>20–23/04 · 4 dias · pós-análise</span>
+  </div>
+</div>
+
+<!-- KPI STRIP -->
+<div class="kpi-strip">
+
+  <div class="kpi dn">
+    <div class="kpi-lbl">Fichas / Dia</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva">471</span></div>
+      <div class="kdelta dr"><span class="karr">↓</span><span class="kpct">−38%</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd">292</span></div>
+    </div>
+    <div class="kfoot">Páscoa + recuperação de budget</div>
+  </div>
+
+  <div class="kpi up">
+    <div class="kpi-lbl">Vendas / Dia</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva">4,5</span></div>
+      <div class="kdelta dg"><span class="karr">↑</span><span class="kpct">+44%</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd">6,5</span></div>
+    </div>
+    <div class="kfoot">Melhor proxy de tendência real</div>
+  </div>
+
+  <div class="kpi up">
+    <div class="kpi-lbl">P1 Leads</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva">0,6%</span></div>
+      <div class="kdelta dg"><span class="karr">↑</span><span class="kpct">+100%</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd">1,2%</span></div>
+    </div>
+    <div class="kfoot">Dobrou — criativos melhores</div>
+  </div>
+
+  <div class="kpi up">
+    <div class="kpi-lbl">P1 + P2</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva">6,7%</span></div>
+      <div class="kdelta dg"><span class="karr">↑</span><span class="kpct">+31%</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd">8,8%</span></div>
+    </div>
+    <div class="kfoot">+2,1pp de leads qualificados</div>
+  </div>
+
+  <div class="kpi up">
+    <div class="kpi-lbl">P5 Descart.</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva">55,8%</span></div>
+      <div class="kdelta dg"><span class="karr">↓</span><span class="kpct">−4,6pp</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd">51,2%</span></div>
+    </div>
+    <div class="kfoot">Menos lixo no funil</div>
+  </div>
+
+  <div class="kpi yw">
+    <div class="kpi-lbl">Faturamento</div>
+    <div class="kpi-row">
+      <div class="kpi-col"><span class="kpi-plbl kla">01–19</span><span class="kv kva" style="font-size:17px">R$212k</span></div>
+      <div class="kdelta dy"><span class="karr">+</span><span class="kpct">acum</span></div>
+      <div class="kpi-col r"><span class="kpi-plbl kld">20–23</span><span class="kv kvd" style="font-size:17px">R$62k</span></div>
+    </div>
+    <div class="kfoot">Total Abril: R$274k · 112 vendas</div>
+  </div>
+
+</div>
+
+<!-- NOTE -->
+<div class="note">
+  <span>📌</span>
+  <span>Cada gráfico compara a <strong>média diária</strong> dos dois períodos: <strong>roxo = 01–19/04</strong> (linha base, 19 dias) e <strong>verde = 20–23/04</strong> (pós-análise, 4 dias). Fichas e leadscore = data de criação · Vendas = data de fechamento.</span>
+</div>
+
+<!-- SLIDER -->
+<div class="slider-wrap">
+
+  <div class="slide-hdr">
+    <div class="slide-hdr-left">
+      <div>
+        <div class="slide-ttl" id="sTitle">–</div>
+        <div class="slide-sub"  id="sSub">–</div>
+      </div>
+      <span class="delta-badge" id="sDelta">–</span>
+    </div>
+    <div class="nav-group">
+      <button class="nav-btn" id="btnP" onclick="go(-1)">&#8249;</button>
+      <span class="nav-ctr"><span id="sCur">1</span> / <span id="sTotal">5</span></span>
+      <button class="nav-btn" id="btnN" onclick="go(1)">&#8250;</button>
+    </div>
+  </div>
+
+  <div class="track-outer">
+    <div class="track" id="track">
+      <div class="slide"><div class="chart-wrap"><canvas id="c0"></canvas></div></div>
+      <div class="slide"><div class="chart-wrap"><canvas id="c1"></canvas></div></div>
+      <div class="slide"><div class="chart-wrap"><canvas id="c2"></canvas></div></div>
+      <div class="slide"><div class="chart-wrap"><canvas id="c3"></canvas></div></div>
+      <div class="slide"><div class="chart-wrap"><canvas id="c4"></canvas></div></div>
+    </div>
+  </div>
+
+  <div class="dots" id="dots"></div>
+</div>
+
+<script>
+Chart.register(ChartDataLabels);
+
+// ─── SLIDE DEFINITIONS ───────────────────────────────
+const SLIDES = [
+  {
+    title: 'Fichas geradas por dia',
+    sub:   'Média diária de fichas criadas via FBAds',
+    v1: 471,   v2: 292,
+    fmt: v => v.toFixed(0),
+    unit: 'fichas/dia',
+    delta: '−38%',    deltaUp: false,
+    yMax: 600,
+    note1: '471 fichas/dia\n(média 01–19)',
+    note2: '292 fichas/dia\n(média 20–23)',
+  },
+  {
+    title: 'Vendas fechadas por dia',
+    sub:   'Média de vendas por data de fechamento',
+    v1: 4.53,  v2: 6.5,
+    fmt: v => v.toFixed(1),
+    unit: 'vendas/dia',
+    delta: '+44%',    deltaUp: true,
+    yMax: 10,
+  },
+  {
+    title: 'P1% · Leads mais qualificados',
+    sub:   'Proporção de fichas Priori 1 no total gerado',
+    v1: 0.6,   v2: 1.2,
+    fmt: v => v.toFixed(1)+'%',
+    unit: '% de fichas P1',
+    delta: '+100%',   deltaUp: true,
+    yMax: 2.5,
+  },
+  {
+    title: 'P1+P2% · Total de leads qualificados',
+    sub:   'Fichas Priori 1 e Priori 2 combinadas',
+    v1: 6.7,   v2: 8.8,
+    fmt: v => v.toFixed(1)+'%',
+    unit: '% de fichas P1+P2',
+    delta: '+31%',    deltaUp: true,
+    yMax: 14,
+  },
+  {
+    title: 'P5% · Leads desqualificados',
+    sub:   'Quanto menor, melhor — P5 caindo = menos lixo no funil',
+    v1: 55.8,  v2: 51.2,
+    fmt: v => v.toFixed(1)+'%',
+    unit: '% de fichas P5',
+    delta: '−4,6pp',  deltaUp: true,   // lower is better
+    yMax: 70, yMin: 40,
+  },
+];
+
+// ─── COLOR PALETTE ────────────────────────────────────
+const CA_BG   = 'rgba(129,140,248,0.70)';
+const CA_BRD  = 'rgba(129,140,248,1)';
+const CD_BG   = 'rgba(52,211,153,0.75)';
+const CD_BRD  = 'rgba(52,211,153,1)';
+const GRID    = 'rgba(255,255,255,0.05)';
+const TF      = () => ({ family:'Inter', size:11 });
+
+// ─── BUILD CHARTS ────────────────────────────────────
+const charts = SLIDES.map((s, i) => {
+  const ctx = document.getElementById('c'+i).getContext('2d');
+
+  return new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['01–19 / Abril\n19 dias', '20–23 / Abril\n4 dias'],
+      datasets: [{
+        data: [s.v1, s.v2],
+        backgroundColor: [CA_BG, CD_BG],
+        borderColor:     [CA_BRD, CD_BRD],
+        borderWidth: 2,
+        borderRadius: 12,
+        borderSkipped: false,
+        barPercentage: 0.46,
+        categoryPercentage: 0.7,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { top: 52, left: 20, right: 20, bottom: 10 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1c1f2a',
+          borderColor: '#2a2d3a',
+          borderWidth: 1,
+          titleFont: { family:'Inter', size:11 },
+          bodyFont:  { family:'Inter', size:13, weight:'700' },
+          padding: 12,
+          callbacks: {
+            title: ctx => ctx[0].label.replace('\n',' · '),
+            label: ctx => '  ' + s.fmt(ctx.parsed.y) + '  ' + s.unit,
+          }
+        },
+        datalabels: {
+          anchor: 'end',
+          align:  'end',
+          offset: 8,
+          font: { family:'Inter', size:32, weight:'900' },
+          color: [CA_BRD, CD_BRD],
+          formatter: v => s.fmt(v),
+        }
+      },
+      scales: {
+        x: {
+          grid:   { display: false },
+          border: { color: 'transparent' },
+          ticks: {
+            font: { family:'Inter', size:13, weight:'600' },
+            color: '#8a90aa',
+          }
+        },
+        y: {
+          min: s.yMin ?? 0,
+          max: s.yMax,
+          grid:   { color: GRID },
+          border: { color: 'transparent' },
+          ticks: {
+            font: TF(),
+            color: '#454a60',
+            callback: v => s.unit.includes('%') ? v+'%' : v,
+          }
+        }
+      }
+    }
+  });
+});
+
+// ─── SLIDER LOGIC ────────────────────────────────────
+let cur = 0;
+const N = SLIDES.length;
+const track  = document.getElementById('track');
+const titleEl = document.getElementById('sTitle');
+const subEl   = document.getElementById('sSub');
+const deltaEl = document.getElementById('sDelta');
+const curEl   = document.getElementById('sCur');
+const btnP    = document.getElementById('btnP');
+const btnN    = document.getElementById('btnN');
+const dotsEl  = document.getElementById('dots');
+
+document.getElementById('sTotal').textContent = N;
+
+const dotBtns = Array.from({length:N}, (_, i) => {
+  const b = document.createElement('button');
+  b.className = 'dot-btn';
+  b.onclick = () => goTo(i);
+  dotsEl.appendChild(b);
+  return b;
+});
+
+function goTo(idx) {
+  cur = Math.max(0, Math.min(N-1, idx));
+  const s = SLIDES[cur];
+  track.style.transform = `translateX(-${cur * 100}%)`;
+  titleEl.textContent = s.title;
+  subEl.textContent   = s.sub;
+  deltaEl.textContent = s.delta;
+  deltaEl.className = 'delta-badge ' + (s.deltaUp ? 'db-up' : 'db-dn');
+  curEl.textContent = cur + 1;
+  dotBtns.forEach((b,i) => b.classList.toggle('on', i === cur));
+  btnP.disabled = cur === 0;
+  btnN.disabled = cur === N-1;
+}
+
+function go(d) { goTo(cur + d); }
+
+goTo(0);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft')  go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+</script>
+</body>
+</html>
